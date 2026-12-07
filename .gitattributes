@@ -1,0 +1,2 @@
+# Los scripts de shell deben conservar saltos de línea LF (se ejecutan en Ubuntu/WSL)
+*.sh text eol=lf

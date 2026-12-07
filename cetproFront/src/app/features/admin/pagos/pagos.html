@@ -78,4 +78,74 @@
       <p class="empty-text">No hay pagos para mostrar con este filtro.</p>
     }
   }
+
+  <section class="reporte">
+    <h2>Reporte de recaudación</h2>
+    <p class="reporte-ayuda">
+      Agrupa los pagos por curso, periodo y estudiante y arma el CSV de descarga. El cálculo corre en un
+      <strong>Web Worker</strong> (hilo aparte){{ soportaWorker ? '' : ' — este navegador no lo soporta, se usa el hilo principal' }}.
+    </p>
+
+    <div class="reporte-acciones">
+      <button mat-raised-button color="primary" [disabled]="generando()" (click)="generarReporte()">
+        <mat-icon>assessment</mat-icon> Generar reporte
+      </button>
+      <button mat-stroked-button [disabled]="generando()" (click)="generarReporte(totalPrueba)">
+        Prueba de carga en Worker ({{ totalPrueba | number }} pagos)
+      </button>
+      <button mat-stroked-button color="warn" [disabled]="generando()" (click)="generarEnHiloPrincipal(totalPrueba)">
+        Misma prueba SIN Worker
+      </button>
+      <span class="latido" title="Sigue subiendo mientras la interfaz responde">
+        Interfaz viva: {{ latido() }}
+      </span>
+    </div>
+
+    @if (generando()) {
+      @if (modoReporte() === 'worker') {
+        <mat-progress-bar mode="determinate" [value]="progreso()"></mat-progress-bar>
+        <p class="reporte-ayuda">Calculando en el Worker... {{ progreso() }}%</p>
+      } @else {
+        <p class="reporte-ayuda">Calculando en el hilo principal: la interfaz se congela hasta terminar.</p>
+      }
+    }
+
+    @if (reporte(); as r) {
+      <div class="reporte-resumen">
+        <p>
+          <strong>{{ r.totalPagos | number }}</strong> pagos procesados en <strong>{{ r.duracionMs | number }} ms</strong>
+          ({{ modoReporte() === 'worker' ? 'Web Worker' : 'hilo principal' }}).
+          Recaudado: <strong>S/ {{ r.recaudado | number: '1.2-2' }}</strong> · Por cobrar:
+          <strong>S/ {{ r.porCobrar | number: '1.2-2' }}</strong>
+        </p>
+        <button mat-stroked-button (click)="descargarCsv()"><mat-icon>download</mat-icon> Descargar CSV</button>
+      </div>
+
+      <div class="reporte-tablas">
+        <table class="reporte-tabla">
+          <caption>Por curso</caption>
+          <tr><th>Curso</th><th>Pagos</th><th>Recaudado</th><th>Por cobrar</th></tr>
+          @for (f of r.porCurso; track f.clave) {
+            <tr><td>{{ f.clave }}</td><td>{{ f.cantidad | number }}</td><td>S/ {{ f.recaudado | number: '1.2-2' }}</td><td>S/ {{ f.porCobrar | number: '1.2-2' }}</td></tr>
+          }
+        </table>
+
+        <table class="reporte-tabla">
+          <caption>Por periodo</caption>
+          <tr><th>Periodo</th><th>Pagos</th><th>Recaudado</th><th>Por cobrar</th></tr>
+          @for (f of r.porPeriodo; track f.clave) {
+            <tr><td>{{ f.clave }}</td><td>{{ f.cantidad | number }}</td><td>S/ {{ f.recaudado | number: '1.2-2' }}</td><td>S/ {{ f.porCobrar | number: '1.2-2' }}</td></tr>
+          }
+        </table>
+
+        <table class="reporte-tabla">
+          <caption>Mayores deudas</caption>
+          <tr><th>Estudiante</th><th>Cuotas pendientes</th><th>Deuda</th></tr>
+          @for (d of r.topDeudores; track d.estudiante) {
+            <tr><td>{{ d.estudiante }}</td><td>{{ d.cuotasPendientes | number }}</td><td>S/ {{ d.deuda | number: '1.2-2' }}</td></tr>
+          }
+        </table>
+      </div>
+    }
+  </section>
 </div>

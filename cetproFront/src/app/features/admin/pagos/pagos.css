@@ -1,0 +1,65 @@
+.reporte {
+  margin-top: 32px;
+  padding: 16px;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.reporte h2 {
+  margin: 0 0 4px;
+}
+
+.reporte-ayuda {
+  color: rgba(0, 0, 0, 0.6);
+  margin: 4px 0 12px;
+}
+
+.reporte-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.latido {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(63, 81, 181, 0.12);
+}
+
+.reporte-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reporte-tablas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.reporte-tabla {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+
+.reporte-tabla caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 4px;
+}
+
+.reporte-tabla th,
+.reporte-tabla td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}

@@ -1,5 +1,6 @@
 # CetproNicolTecnologia
 ## Código Supabase: iMryYfJelP5TmyOc
+## Código Supabase (proyecto actual, `hscnqtnufylnwqlsfpvd`): GEO9kAQfNWoOE1DG
 
 ## Cómo correr el proyecto
 
@@ -22,6 +23,31 @@ Queda en `http://localhost:4200`.
 
 **3. Probarlo**
 Usuario admin semilla: `admin@cetpronicol.com` / `Admin123!`. También puedes registrar un estudiante nuevo desde `/registro`. El connection string de Supabase usa el puerto 5432 (session pooler); si necesitas correr una migración nueva, usa ese puerto y no el 6543 (transaction pooler, no soporta bien las migraciones de EF Core).
+
+## Base de datos (Supabase) y datos de prueba
+
+- **Conexión:** `cetproBack/src/CetproNicol.API/appsettings.json` → proyecto Supabase `hscnqtnufylnwqlsfpvd`, session pooler puerto 5432.
+- **Crear las tablas:** `dotnet ef database update --project src/CetproNicol.Infrastructure --startup-project src/CetproNicol.API` (desde `cetproBack`). La migración `SeedAdminUser` crea el admin.
+- **Cargar datos de demostración** (con el backend corriendo): `python cetproBack/scripts/cargar_datos.py`. Lo hace a través de la propia API, así que además prueba los endpoints. Crea lo mínimo necesario: 2 áreas, 3 cursos, 4 planes, 4 estudiantes, 5 matrículas (25 pagos, 6 aprobados) y 1 consulta. Solo hay que correrlo una vez (si se repite, fallará por emails duplicados).
+- **Usuarios de prueba:**
+
+| Rol | Email | Contraseña |
+|---|---|---|
+| admin | `admin@cetpronicol.com` | `Admin123!` |
+| estudiante | `ana.torres@example.com` (también `luis.perez`, `maria.gomez`, `carlos.ruiz`) | `Estudiante123!` |
+
+- **Supabase en plan gratuito:** pausa los proyectos tras unos días sin uso. Si la API responde 500 con `tenant/user ... not found`, el proyecto está pausado: hay que restaurarlo desde el dashboard de Supabase antes de demostrar.
+
+**Si Windows bloquea las DLL del backend** (Smart App Control, error "Una directiva de Control de aplicaciones bloqueó este archivo"): el backend se puede compilar y correr dentro de WSL (Ubuntu), que no tiene esa restricción.
+
+- **Una sola vez:** instalar .NET 8 en Ubuntu sin `sudo` (`dotnet-install.sh --channel 8.0` → `~/.dotnet`) y exportar el certificado de desarrollo de Windows para que el navegador confíe en el HTTPS: `dotnet dev-certs https -ep C:\Users\<usuario>\.cetpro\devcert.pfx -p cetpro-dev`.
+- **Cada vez que se quiera levantar el backend:**
+  ```bash
+  wsl -d Ubuntu -- bash "/mnt/d/Universidad/Semestre8/Tecnologías/BackendCetproNicol/CetproNicolTecnologia/cetproBack/scripts/wsl-levantar-backend.sh"
+  ```
+  El script ([`cetproBack/scripts/wsl-levantar-backend.sh`](cetproBack/scripts/wsl-levantar-backend.sh)) copia `cetproBack` a Ubuntu (sin `bin`/`obj`), usa ese certificado y ejecuta `dotnet run --launch-profile https`. Queda en `https://localhost:7260`, accesible desde Windows. Para apagarlo: `wsl -d Ubuntu -- pkill -x dotnet`.
+- **Migraciones desde Ubuntu:** en la copia (`~/cetpro/cetproBack`), con `DOTNET_ROOT=~/.dotnet`, `dotnet ef database update --project src/CetproNicol.Infrastructure --startup-project src/CetproNicol.API`.
+- **Frontend:** `cd cetproFront && npx ng serve --port 4200` (Node en Windows no tiene el bloqueo).
 
 ## Autenticación JWT en los servicios
 
@@ -52,6 +78,25 @@ Usuario admin semilla: `admin@cetpronicol.com` / `Admin123!`. También puedes re
 **Pruebas hechas en el navegador:** estudiante entrando a `/admin` → vuelve a `/estudiante`; token con la firma alterada → 401 de la API, sesión cerrada y aviso en el login; contraseña incorrecta → se queda en el login con "Credenciales inválidas" sin aviso de sesión; admin entra a Dashboard, Pagos, Matrículas y Áreas (200); estudiante ve sus cursos (`/api/matriculas?usuarioId=...` → 200).
 
 El id del usuario se toma del claim `NameIdentifier` del token (`MatriculasController`, `ContenidosController`), no de lo que envíe el cliente. Estas reglas se verificaron contra la API en ejecución (401 sin token, 403 con token de estudiante en rutas de admin o datos ajenos, 200 con admin).
+
+## Web Workers (reporte de recaudación)
+
+En **Admin → Pagos** (`/admin/pagos`), sección "Reporte de recaudación". Agrupa todos los pagos por curso, periodo y estudiante (mayores deudas), calcula recaudado / por cobrar y arma un CSV descargable. Ese cálculo corre en un **Web Worker**, es decir, en un hilo aparte del de la interfaz.
+
+- **Worker:** `cetproFront/src/app/features/admin/pagos/reporte.worker.ts` (recibe los pagos con `postMessage`, devuelve progreso y resultado).
+- **Lógica del cálculo:** `core/services/reporte-pagos.logic.ts`, función pura que usa el worker y, de respaldo, el hilo principal si el navegador no soporta workers.
+- **Servicio:** `core/services/reporte-pagos.service.ts` crea el `Worker`, lo expone como `Observable` y lo termina al acabar.
+- **Configuración:** `ng generate web-worker` agregó `webWorkerTsConfig` en `angular.json` y `tsconfig.worker.json`.
+- **Asíncrono:** primero se piden los pagos a la API (`HttpClient`, sin filtro) y luego se envían al worker.
+
+**Cómo probarlo** (con backend y frontend corriendo y sesión de admin):
+1. Entra a `/admin/pagos` y pulsa **Generar reporte**: aparecen tres tablas (por curso, por periodo, mayores deudas), el total recaudado / por cobrar y cuánto tardó el cálculo ("Web Worker").
+2. Pulsa **Descargar CSV**: se baja `reporte-pagos.csv` con todos los pagos (se abre bien en Excel, con tildes).
+3. Pulsa **Prueba de carga en Worker (30,000,000 pagos)**: el worker repite los pagos hasta 30 millones. Se ve la barra de progreso y el contador **"Interfaz viva"** sigue subiendo: la pantalla no se congela.
+4. Pulsa **Misma prueba SIN Worker**: es el mismo cálculo en el hilo principal. Esta vez el contador **se detiene ~1 segundo** y la pantalla no responde hasta terminar. Esa es la diferencia que justifica el Worker.
+5. Con DevTools → Sources → Threads se ve el hilo `reporte.worker` durante la prueba del paso 3.
+
+**Resultado medido** (misma prueba de 30 millones): con Worker la página se bloqueó como máximo 22 ms (el contador siguió avanzando); sin Worker se bloqueó 1 177 ms.
 
 ## Dónde están las funciones stateless / stateful / i18n
 
